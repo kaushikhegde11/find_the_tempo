@@ -24,6 +24,8 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
   const [processingStage, setProcessingStage] = useState(0)
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
+  // Non-blocking message, e.g. which files were skipped as unsupported.
+  const [notice, setNotice] = useState<string | null>(null)
   // Files waiting on the platform picker before the scan starts.
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -40,25 +42,34 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
     setProcessingStage(0)
     setUploadedFiles([])
     setError(null)
+    setNotice(null)
   }
 
   // Step 1: validate the dropped files, then open the platform picker.
+  // NOTE: Not pushed to the website yet (findthetempo.netlify.app). The live
+  // site still rejects the whole batch when any one file is invalid; this
+  // version skips only the bad files and carries on with the rest.
   const handleFilesSelected = async (files: File[]) => {
     setError(null)
+    setNotice(null)
 
     const validFiles: File[] = []
+    const skipped: string[] = []
     for (const file of files) {
-      const isValid = await validateImage(file)
-      if (!isValid) {
-        setError('Upload PNG, JPEG or WebP images up to 10 MB each. Remove unsupported or oversized files and try again.')
-        return
-      }
-      validFiles.push(file)
+      if (await validateImage(file)) validFiles.push(file)
+      else skipped.push(file.name)
     }
 
     if (validFiles.length === 0) {
-      setError('Choose a PNG, JPEG or WebP image up to 10 MB.')
+      setError('Choose PNG, JPEG or WebP images up to 10 MB each.')
       return
+    }
+
+    if (skipped.length > 0) {
+      const count = skipped.length === 1 ? '1 file' : `${skipped.length} files`
+      setNotice(
+        `Skipped ${count} (${skipped.join(', ')}). Only PNG, JPEG or WebP images up to 10 MB each can be read.`
+      )
     }
 
     setPendingFiles(validFiles)
@@ -69,6 +80,7 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
   const handlePickerCancel = () => {
     setPickerOpen(false)
     setPendingFiles([])
+    setNotice(null)
   }
 
   // Picker confirmed — remember the chosen services, then scan.
@@ -144,6 +156,12 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
       {error && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
           {error}
+        </div>
+      )}
+
+      {notice && (
+        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          {notice}
         </div>
       )}
 
