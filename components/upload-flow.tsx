@@ -19,11 +19,13 @@ import { extractSongsFromScreenshot, validateImage } from '@/lib/ocr-service'
 export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) {
   const Heading = headingLevel === 1 ? 'h1' : 'h2'
   const router = useRouter()
-  const { setSongs, selectedPlatforms, setSelectedPlatforms } = useAppContext()
+  const { setSongs, selectedPlatforms, setSelectedPlatforms, setScanNotice } = useAppContext()
   const [isProcessing, setIsProcessing] = useState(false)
   const [processingStage, setProcessingStage] = useState(0)
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
+  // Non-blocking message, e.g. which files were skipped as unsupported.
+  const [notice, setNotice] = useState<string | null>(null)
   // Files waiting on the platform picker before the scan starts.
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -40,25 +42,34 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
     setProcessingStage(0)
     setUploadedFiles([])
     setError(null)
+    setNotice(null)
   }
 
   // Step 1: validate the dropped files, then open the platform picker.
+  // NOTE: Not pushed to the website yet (findthetempo.netlify.app). The live
+  // site still rejects the whole batch when any one file is invalid; this
+  // version skips only the bad files and carries on with the rest.
   const handleFilesSelected = async (files: File[]) => {
     setError(null)
+    setNotice(null)
 
     const validFiles: File[] = []
+    const skipped: string[] = []
     for (const file of files) {
-      const isValid = await validateImage(file)
-      if (!isValid) {
-        setError('Upload PNG, JPEG or WebP images up to 10 MB each. Remove unsupported or oversized files and try again.')
-        return
-      }
-      validFiles.push(file)
+      if (await validateImage(file)) validFiles.push(file)
+      else skipped.push(file.name)
     }
 
     if (validFiles.length === 0) {
-      setError('Choose a PNG, JPEG or WebP image up to 10 MB.')
+      setError('Choose PNG, JPEG or WebP images up to 10 MB each.')
       return
+    }
+
+    if (skipped.length > 0) {
+      const count = skipped.length === 1 ? '1 file' : `${skipped.length} files`
+      setNotice(
+        `Skipped ${count} (${skipped.join(', ')}). Only PNG, JPEG or WebP images up to 10 MB each can be read.`
+      )
     }
 
     setPendingFiles(validFiles)
@@ -69,6 +80,7 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
   const handlePickerCancel = () => {
     setPickerOpen(false)
     setPendingFiles([])
+    setNotice(null)
   }
 
   // Picker confirmed — remember the chosen services, then scan.
@@ -93,19 +105,49 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
 
     try {
       setProcessingStage(1)
+      setScanNotice(null)
       const allSongs: any[] = []
-      for (const file of validFiles) {
-        const songs = await extractSongsFromScreenshot(file, controller.signal)
-        allSongs.push(...songs)
+      // NOTE: Not pushed to the website yet (findthetempo.netlify.app). The
+      // live site drops the whole batch when one screenshot fails. This
+      // version keeps the songs already read and reports the failed files.
+      const failed: string[] = []
+      let lastError: string | null = null
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i]
+        try {
+          const songs = await extractSongsFromScreenshot(file, controller.signal)
+          allSongs.push(...songs)
+        } catch (fileError: any) {
+          if (fileError?.name === 'AbortError' || controller.signal.aborted) throw fileError
+          console.warn('[Upload] Could not read', file.name, fileError)
+          failed.push(file.name)
+          lastError = fileError?.message || null
+          // Over the hourly limit: the rest would be refused too, so stop here.
+          if (fileError?.status === 429) {
+            failed.push(...validFiles.slice(i + 1).map((f) => f.name))
+            break
+          }
+        }
       }
 
       if (controller.signal.aborted) return
 
       if (allSongs.length === 0) {
-        setError('No songs detected in the screenshot. Try a clearer image with visible song names.')
+        setError(
+          failed.length > 0
+            ? lastError || 'Something went wrong while processing your screenshot.'
+            : 'No songs detected in the screenshot. Try a clearer image with visible song names.'
+        )
         setIsProcessing(false)
         setUploadedFiles([])
         return
+      }
+
+      if (failed.length > 0) {
+        const count = failed.length === 1 ? '1 screenshot' : `${failed.length} screenshots`
+        setScanNotice(
+          `Couldn't read ${count} (${failed.join(', ')}), so ${failed.length === 1 ? 'it is' : 'they are'} not in this list.${lastError ? ` ${lastError}` : ''}`
+        )
       }
 
       setProcessingStage(2)
@@ -144,6 +186,12 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
       {error && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
           {error}
+        </div>
+      )}
+
+      {notice && (
+        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          {notice}
         </div>
       )}
 

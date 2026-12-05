@@ -39,7 +39,9 @@ export default function PrivacyPage() {
         <li>
           <strong>Song names and artists.</strong> After the image is read, the text of each song is
           sent to the Apple iTunes Search API to find the song. Your song list otherwise stays in
-          your browser memory and clears when you reload or close the tab.
+          your browser, in this tab&apos;s session storage under the key{' '}
+          <code>find-the-tempo:session:v1</code>, so it survives a reload. It clears when you close
+          the tab and is never sent to this site&apos;s server.
         </li>
         <li>
           <strong>Artwork and previews.</strong> Cover art and 30-second previews load directly from

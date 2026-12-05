@@ -36,9 +36,15 @@ function mergeSongsById(prev: Song[], patched: Song[]): Song[] {
 
 export default function ResultsPage() {
   const router = useRouter()
-  const { songs, setSongs, selectedPlatforms } = useAppContext()
+  const { songs, setSongs, selectedPlatforms, hydrated, scanNotice, setScanNotice } = useAppContext()
   // Default the active toggle to the first service the user picked.
   const [platform, setPlatform] = useState<Platform>(selectedPlatforms[0] ?? 'apple')
+
+  // After a refresh the picked services arrive from sessionStorage a moment
+  // later; keep the active toggle on one of them.
+  useEffect(() => {
+    if (!selectedPlatforms.includes(platform)) setPlatform(selectedPlatforms[0] ?? 'apple')
+  }, [selectedPlatforms, platform])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Confirm before leaving results to add more screenshots (a new scan replaces this list).
@@ -93,8 +99,9 @@ export default function ResultsPage() {
     setSongs(songsRef.current.filter((s) => s.id !== id))
   }
 
+  // Runs once the saved session (if any) has been restored.
   useEffect(() => {
-    if (songs.length === 0 || alreadyEnriched) return
+    if (!hydrated || songs.length === 0 || alreadyEnriched) return
 
     let cancelled = false
     setLoading(true)
@@ -124,7 +131,16 @@ export default function ResultsPage() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [hydrated])
+
+  // Don't flash "No songs yet" while a saved list is still being restored.
+  if (!hydrated) {
+    return (
+      <main id="main-content" className="min-h-screen bg-gradient-to-b from-background to-muted/30 flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label="Loading your songs" />
+      </main>
+    )
+  }
 
   if (songs.length === 0) {
     return (
@@ -192,6 +208,20 @@ export default function ResultsPage() {
                 <div role="status" className="flex items-center gap-3 rounded-md border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
                   Finding links across services…
+                </div>
+              )}
+
+              {/* Some screenshots in the last scan failed; the rest are listed. */}
+              {scanNotice && (
+                <div role="status" className="flex items-start justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                  <span>{scanNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setScanNotice(null)}
+                    className="shrink-0 font-medium underline underline-offset-2"
+                  >
+                    Dismiss
+                  </button>
                 </div>
               )}
 

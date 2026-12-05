@@ -130,7 +130,10 @@ export async function rateLimit(
   return null
 }
 
+// NOTE: Not pushed to the website yet (findthetempo.netlify.app). The live
+// site still allows 10 screenshot reads per hour; this raises it to 40.
+// Each read is one vision-model call, so this can raise the OCR bill up to 4x.
 export const LIMITS = {
-  extract: { bucket: 'extract', limit: 10, windowMs: 60 * 60 * 1000 },
+  extract: { bucket: 'extract', limit: 40, windowMs: 60 * 60 * 1000 },
   lookup: { bucket: 'lookup', limit: 60, windowMs: 60 * 60 * 1000 },
 } satisfies Record<string, RateLimitRule>

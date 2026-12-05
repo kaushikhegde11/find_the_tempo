@@ -26,7 +26,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Do you store my screenshots or song lists?',
-    a: 'This site does not save your screenshots or song lists. The screenshot is sent to an AI service to read it; that provider has its own data policies. Your song list stays in browser memory and clears when you reload or close the tab. The privacy policy describes the services involved.',
+    a: 'This site does not save your screenshots or song lists. The screenshot is sent to an AI service to read it; that provider has its own data policies. Your song list stays in your browser, in session storage for this tab, so it survives a reload and clears when you close the tab. The privacy policy describes the services involved.',
   },
   {
     q: 'Do I need an account?',
