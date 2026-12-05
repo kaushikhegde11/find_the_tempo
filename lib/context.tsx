@@ -12,6 +12,9 @@ interface AppContextType {
   reset: () => void
   /** False until the saved session has been read back on the client. */
   hydrated: boolean
+  /** Shown on Results when some screenshots in the last scan could not be read. */
+  scanNotice: string | null
+  setScanNotice: (notice: string | null) => void
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined)
@@ -65,6 +68,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [songs, setSongs] = useState<Song[]>([])
   const [selectedPlatforms, setSelectedPlatforms] = useState<Platform[]>(DEFAULT_PLATFORMS)
   const [hydrated, setHydrated] = useState(false)
+  // Not saved to sessionStorage: it only describes the scan just finished.
+  const [scanNotice, setScanNotice] = useState<string | null>(null)
 
   // Restore after mount so server and first client render match.
   useEffect(() => {
@@ -85,6 +90,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const reset = useCallback(() => {
     setSongs([])
     setSelectedPlatforms(DEFAULT_PLATFORMS)
+    setScanNotice(null)
   }, [])
 
   return (
@@ -96,6 +102,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSelectedPlatforms,
         reset,
         hydrated,
+        scanNotice,
+        setScanNotice,
       }}
     >
       {children}

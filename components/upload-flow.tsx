@@ -19,7 +19,7 @@ import { extractSongsFromScreenshot, validateImage } from '@/lib/ocr-service'
 export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) {
   const Heading = headingLevel === 1 ? 'h1' : 'h2'
   const router = useRouter()
-  const { setSongs, selectedPlatforms, setSelectedPlatforms } = useAppContext()
+  const { setSongs, selectedPlatforms, setSelectedPlatforms, setScanNotice } = useAppContext()
   const [isProcessing, setIsProcessing] = useState(false)
   const [processingStage, setProcessingStage] = useState(0)
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
@@ -105,19 +105,49 @@ export function UploadFlow({ headingLevel = 1 }: { headingLevel?: 1 | 2 } = {}) 
 
     try {
       setProcessingStage(1)
+      setScanNotice(null)
       const allSongs: any[] = []
-      for (const file of validFiles) {
-        const songs = await extractSongsFromScreenshot(file, controller.signal)
-        allSongs.push(...songs)
+      // NOTE: Not pushed to the website yet (findthetempo.netlify.app). The
+      // live site drops the whole batch when one screenshot fails. This
+      // version keeps the songs already read and reports the failed files.
+      const failed: string[] = []
+      let lastError: string | null = null
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i]
+        try {
+          const songs = await extractSongsFromScreenshot(file, controller.signal)
+          allSongs.push(...songs)
+        } catch (fileError: any) {
+          if (fileError?.name === 'AbortError' || controller.signal.aborted) throw fileError
+          console.warn('[Upload] Could not read', file.name, fileError)
+          failed.push(file.name)
+          lastError = fileError?.message || null
+          // Over the hourly limit: the rest would be refused too, so stop here.
+          if (fileError?.status === 429) {
+            failed.push(...validFiles.slice(i + 1).map((f) => f.name))
+            break
+          }
+        }
       }
 
       if (controller.signal.aborted) return
 
       if (allSongs.length === 0) {
-        setError('No songs detected in the screenshot. Try a clearer image with visible song names.')
+        setError(
+          failed.length > 0
+            ? lastError || 'Something went wrong while processing your screenshot.'
+            : 'No songs detected in the screenshot. Try a clearer image with visible song names.'
+        )
         setIsProcessing(false)
         setUploadedFiles([])
         return
+      }
+
+      if (failed.length > 0) {
+        const count = failed.length === 1 ? '1 screenshot' : `${failed.length} screenshots`
+        setScanNotice(
+          `Couldn't read ${count} (${failed.join(', ')}), so ${failed.length === 1 ? 'it is' : 'they are'} not in this list.${lastError ? ` ${lastError}` : ''}`
+        )
       }
 
       setProcessingStage(2)
